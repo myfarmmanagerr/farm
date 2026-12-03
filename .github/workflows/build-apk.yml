@@ -32,7 +32,31 @@ jobs:
 
       - name: Debug APK oluştur
         working-directory: work/android
-        run: gradle --no-daemon assembleDebug
+        run: |
+          set -o pipefail
+          gradle --no-daemon --console=plain --stacktrace assembleDebug 2>&1 | tee ../../build.log
+
+      - name: Hata özeti
+        if: failure()
+        run: |
+          {
+            echo '## Derleme hatası (özet)'
+            echo '```'
+            grep -n -E "error:|FAILED|What went wrong|Caused by|Could not|not found|cannot find symbol" build.log | head -60
+            echo '```'
+            echo '### Son 40 satır'
+            echo '```'
+            tail -40 build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Derleme kaydını sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: APK dosyasını kaydet
         uses: actions/upload-artifact@v4
