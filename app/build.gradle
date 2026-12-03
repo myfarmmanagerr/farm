@@ -1,0 +1,49 @@
+plugins { id 'com.android.application' }
+
+def keystorePath = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'com.surudefterim.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId project.property('appId')
+        minSdk 26
+        targetSdk 36
+        // Play her yüklemede daha büyük bir versionCode ister
+        versionCode((System.getenv('VERSION_CODE') ?: '1') as Integer)
+        versionName '2.0.0'
+        resValue 'string', 'version_name', versionName
+        // gradle.properties içindeki contact: hava durumu isteklerinde gösterilen iletişim adresi
+        resValue 'string', 'contact', "\"${project.findProperty('contact') ?: ''}\""
+    }
+    // Uygulama dosyaları web paneliyle ortak klasörden alınır
+    sourceSets { main { assets.srcDirs = ['../../app/web'] } }
+
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystorePath) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.15.0' // FileProvider (kamera ile fotoğraf)
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0' // küpe okutma
+    implementation 'com.android.billingclient:billing:9.1.0' // abonelik (plans.json ile açılır)
+}
