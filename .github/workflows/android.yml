@@ -1,0 +1,106 @@
+name: Android AAB
+
+# Play Store'a yüklenecek imzalı AAB ile telefonda denemek için APK üretir.
+# Depo değişkeni SUBSCRIPTIONS=true ise uygulamadaki ücretli paketler açık kalır (docs/ABONELIK.md).
+# Değilse (varsayılan) paketler kapatılır: her özellik sınırsız ve ücretsizdir, Play'de abonelik tanımlamak gerekmez.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Web arayüzünden yükleme dosya sayısında takılırsa: yalnız kaynak.zip yükleyin, buradan açılır.
+      - name: kaynak.zip varsa aç
+        run: |
+          if [ ! -d android ] && [ -f kaynak.zip ]; then
+            unzip -q kaynak.zip
+          fi
+          test -f android/gradlew || { echo "::error::android klasörü yok. Depoya tüm klasörü ya da kaynak.zip dosyasını yükleyin."; exit 1; }
+          test -f app/web/index.html || { echo "::error::app/web klasörü yok."; exit 1; }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sunucu ve iş kuralı testleri
+        if: hashFiles('server/test.js') != ''
+        run: node --test server/test.js
+
+      - name: Paketleri kapat (abonelik satılmıyorsa)
+        if: vars.SUBSCRIPTIONS != 'true'
+        run: |
+          printf '{ "enabled": false, "defaultPlan": "free", "plans": [] }\n' > app/web/plans.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Android lisansları
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: İmza anahtarını hazırla
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::KEYSTORE_BASE64 tanımlı değil. AAB imzasız olacak ve Play'e yüklenemez."
+          fi
+
+      - name: Derle
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          gradle --no-daemon --console=plain --stacktrace :app:bundleRelease :app:assembleDebug 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      # Hata olursa Actions sayfasındaki "Summary" bölümünde okunabilir özet çıkar
+      - name: Hata özeti
+        if: failure()
+        run: |
+          {
+            echo '## Derleme hatası (özet)'
+            echo '```'
+            grep -n -E "error:|FAILED|What went wrong|Caused by|Could not|not found|cannot find symbol|Duplicate class" build.log | head -60
+            echo '```'
+            echo '### Son 40 satır'
+            echo '```'
+            tail -40 build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Derleme kaydını sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-store-aab
+          path: android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: telefonda-deneme-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
