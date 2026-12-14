@@ -1,0 +1,49 @@
+name: Play imza anahtarı üret
+
+# Bilgisayarınıza Java kurmadan Play Store yükleme anahtarını (upload.jks) üretir.
+# Sonuç bir ZIP olarak indirilir (1 gün saklanır); içindeki dört değeri depo "Secrets" bölümüne yazın.
+# Anahtarı ve parolaları güvenli yerde saklayın. Bu iş akışını yalnız BİR KEZ çalıştırın.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  anahtar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Anahtarı üret
+        run: |
+          set -euo pipefail
+          PAROLA="$(openssl rand -hex 16)"
+          echo "::add-mask::$PAROLA"
+          mkdir -p cikti
+          keytool -genkeypair -noprompt -keystore cikti/upload.jks -storetype PKCS12 \
+            -keyalg RSA -keysize 2048 -validity 10000 -alias upload \
+            -storepass "$PAROLA" -keypass "$PAROLA" \
+            -dname "CN=My Farm Manager, O=My Farm Manager, C=TR"
+          keytool -list -keystore cikti/upload.jks -storepass "$PAROLA" > /dev/null
+          {
+            echo "Depo > Settings > Secrets and variables > Actions > New repository secret"
+            echo "Aşağıdaki dört adı ve değeri birebir girin (değerde boşluk bırakmayın)."
+            echo
+            echo "KEYSTORE_PASSWORD = $PAROLA"
+            echo "KEY_PASSWORD      = $PAROLA"
+            echo "KEY_ALIAS         = upload"
+            echo
+            echo "KEYSTORE_BASE64 (tek satır, tamamını kopyalayın):"
+            base64 -w0 cikti/upload.jks
+            echo
+          } > cikti/anahtar-bilgileri.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-anahtar-DIKKAT-gizli
+          path: cikti/
+          retention-days: 1
+          if-no-files-found: error
