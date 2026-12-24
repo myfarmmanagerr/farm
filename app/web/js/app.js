@@ -8,7 +8,7 @@ let users = [], me = null, locked = false, syncTimer, remindTimer, hiddenAt = 0;
 const view = () => document.getElementById('view');
 
 const App = {
-  VERSION: '2.1.2',
+  VERSION: '2.2.0',
   menuEntries: () => menuEntries(), actions: () => allowedActions(), stored: (k, f) => stored(k, f),
   settings() {
     const s = DB.get('settings') || {};
