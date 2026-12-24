@@ -12,7 +12,7 @@ android {
         targetSdk 36
         // Play her yüklemede daha büyük bir versionCode ister
         versionCode((System.getenv('VERSION_CODE') ?: '1') as Integer)
-        versionName '2.0.0'
+        versionName '2.2.0'
         resValue 'string', 'version_name', versionName
         // gradle.properties içindeki contact: hava durumu isteklerinde gösterilen iletişim adresi
         resValue 'string', 'contact', "\"${project.findProperty('contact') ?: ''}\""
